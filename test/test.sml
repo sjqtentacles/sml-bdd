@@ -10,6 +10,9 @@ struct
   open Harness
   structure D = Bdd
 
+  (* the index carried by the Var exception a thunk raises, if it does *)
+  fun varRaised f = (ignore (f ()); NONE) handle D.Var i => SOME i
+
   fun runAll () =
     let
       (* a 2-variable manager and a 3-variable manager *)
@@ -103,6 +106,43 @@ struct
                  (D.equal (D.forall m2 (D.bddOr m2 x1 x2) 2) x1)
       val () = check "exists x1. (x XOR y) = true"
                  (D.equal (D.exists m2 (D.bddXor m2 x1 x2) 1) D.bddTrue)
+
+      val () = section "restrict / exists / forall: variable out of range"
+      val () = check "restrict x3 over 2 vars raises Var 3"
+                 (varRaised (fn () => D.restrict m2 x1 3 true) = SOME 3)
+      val () = check "restrict of a terminal raises Var 3 too"
+                 (varRaised (fn () => D.restrict m2 D.bddTrue 3 false) = SOME 3)
+      val () = check "restrict x0 raises Var 0"
+                 (varRaised (fn () => D.restrict m2 x1 0 true) = SOME 0)
+      val () = check "exists x0 raises Var 0"
+                 (varRaised (fn () => D.exists m2 x1 0) = SOME 0)
+      val () = check "exists x3 raises Var 3"
+                 (varRaised (fn () => D.exists m2 x1 3) = SOME 3)
+      val () = check "forall x~1 raises Var ~1"
+                 (varRaised (fn () => D.forall m2 x1 ~1) = SOME ~1)
+      val () = check "forall x3 raises Var 3"
+                 (varRaised (fn () => D.forall m2 x1 3) = SOME 3)
+
+      val () = section "satCount beyond 32 bits"
+      fun inf m f = IntInf.toString (D.satCountInf m f)
+      val () = checkInt "satCount true /30 = 2^30"
+                 (1073741824, D.satCount (D.manager 30) D.bddTrue)
+      val () = checkString "satCountInf true /31 = 2^31"
+                 ("2147483648", inf (D.manager 31) D.bddTrue)
+      val () = checkString "satCountInf true /64 = 2^64"
+                 ("18446744073709551616", inf (D.manager 64) D.bddTrue)
+      val m32 = D.manager 32
+      val () = checkString "satCountInf x32 /32 = 2^31"
+                 ("2147483648", inf m32 (D.mkVar m32 32))
+      val () = checkString "satCountInf false /64 = 0"
+                 ("0", inf (D.manager 64) D.bddFalse)
+      (* 2^31 - 1 = every assignment but one: fits a 32-bit int *)
+      val m31 = D.manager 31
+      val allTrue =
+        List.foldl (fn (i, f) => D.bddAnd m31 (D.mkVar m31 i) f) D.bddTrue
+          (List.tabulate (31, fn i => 31 - i))
+      val () = checkInt "satCount (not (x1 & ... & x31)) = 2^31 - 1"
+                 (2147483647, D.satCount m31 (D.bddNot m31 allTrue))
 
       val () = section "anySat"
       val () = checkBool "anySat false = NONE" (true, D.anySat m2 D.bddFalse = NONE)
