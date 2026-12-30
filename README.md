@@ -45,7 +45,8 @@ structure Bdd : sig
   val exists    : manager -> bdd -> int -> bdd
   val forall    : manager -> bdd -> int -> bdd
 
-  val satCount  : manager -> bdd -> int     (* over all numVars variables *)
+  val satCount    : manager -> bdd -> int     (* over all numVars variables *)
+  val satCountInf : manager -> bdd -> IntInf.int  (* same, never overflows *)
   val anySat    : manager -> bdd -> assignment option
 
   val isTautology     : bdd -> bool
@@ -127,7 +128,7 @@ lib/github.com/sjqtentacles/sml-bdd/
 examples/
   demo.sml   satCount, canonicity & sharing walkthrough
 test/
-  harness.sml / test.sml                  49 reference checks
+  harness.sml / test.sml                  62 reference checks
   entry.sml / main.sml
 tools/polybuild                           Poly/ML build wrapper
 ```
@@ -140,17 +141,18 @@ and this library is **dependency-free** by design). `ite` does all the heavy
 lifting — every connective is one `ite` call — and `mkNode` enforces the
 *reduced* (`lo = hi` ⇒ skip) and *shared* (intern by triple) invariants that
 make the diagrams canonical. `satCount` counts models with don't-care doubling
-between variable levels; `anySat` exploits the fact that in a reduced BDD a node
+between variable levels, in `IntInf`; it raises `Overflow` only when the count
+itself does not fit in an `int` (use `satCountInf` there). `anySat` exploits the fact that in a reduced BDD a node
 is the constant-false function iff it *is* the false terminal.
 
 ## Tests
 
-49 deterministic checks: terminal `satCount`/`size`, variable projections,
+62 deterministic checks: terminal `satCount`/`size`, variable projections,
 complement laws (`x & !x = false`, `x | !x = true`, `!!x = x`), `satCount` of
 every connective over 3 variables (and the spec vector `satCount (x1 | x2) = 3`
 over 2 variables), De Morgan as structural equality, canonicity (distinct
 constructions sharing one node id, `ite` identities), `restrict`/`exists`/`forall`
-cofactor laws, `anySat` (including don't-care handling and `NONE` for false),
+cofactor laws and their out-of-range variables, counts beyond 32 bits, `anySat` (including don't-care handling and `NONE` for false),
 and node sharing via `size`. Run `make all-tests` to verify identical output
 under both compilers.
 
